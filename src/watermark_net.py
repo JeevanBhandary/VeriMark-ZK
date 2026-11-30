@@ -41,6 +41,9 @@ class WatermarkEncoder(nn.Module):
             nn.Conv2d(32, 3, kernel_size=3, padding=1),
             nn.Tanh(),
         )
+        # Keep final tanh output non-zero at init so decoder gets immediate signal
+        nn.init.normal_(self.conv_in[-2].weight, mean=0.0, std=0.05)
+        nn.init.zeros_(self.conv_in[-2].bias)
 
     def forward(self, image: torch.Tensor, msg: torch.Tensor) -> torch.Tensor:
         _, _, h, w = image.shape
@@ -69,7 +72,6 @@ class WatermarkDecoder(nn.Module):
         self.head = nn.Sequential(
             nn.Linear(128 * 4 * 4, 256),
             nn.SiLU(),
-            nn.Dropout(p=0.1),
             nn.Linear(256, msg_bits),
         )
 
