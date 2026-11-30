@@ -2,10 +2,26 @@ import torch
 import torch.nn as nn
 
 
+class ResidualBlock2d(nn.Module):
+    """Lightweight 2D residual block with SiLU activations."""
+
+    def __init__(self, channels: int) -> None:
+        super().__init__()
+        self.block = nn.Sequential(
+            nn.Conv2d(channels, channels, kernel_size=3, padding=1),
+            nn.SiLU(),
+            nn.Conv2d(channels, channels, kernel_size=3, padding=1),
+        )
+        self.act = nn.SiLU()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.act(x + self.block(x))
+
+
 class WatermarkEncoder(nn.Module):
     """Embeds a binary message vector into an RGB image tensor in [0, 1]."""
 
-    def __init__(self, msg_bits: int = 32, alpha: float = 0.08) -> None:
+    def __init__(self, msg_bits: int = 32, alpha: float = 0.05) -> None:
         super().__init__()
         self.msg_bits = msg_bits
         self.alpha = alpha
@@ -17,9 +33,10 @@ class WatermarkEncoder(nn.Module):
             nn.SiLU(),
         )
         self.conv_in = nn.Sequential(
-            nn.Conv2d(3 + 64, 32, kernel_size=3, padding=1),
+            nn.Conv2d(3 + 64, 48, kernel_size=3, padding=1),
             nn.SiLU(),
-            nn.Conv2d(32, 32, kernel_size=3, padding=1),
+            ResidualBlock2d(48),
+            nn.Conv2d(48, 32, kernel_size=3, padding=1),
             nn.SiLU(),
             nn.Conv2d(32, 3, kernel_size=3, padding=1),
             nn.Tanh(),
@@ -41,8 +58,10 @@ class WatermarkDecoder(nn.Module):
         self.features = nn.Sequential(
             nn.Conv2d(3, 32, kernel_size=3, stride=2, padding=1),
             nn.SiLU(),
+            ResidualBlock2d(32),
             nn.Conv2d(32, 64, kernel_size=3, stride=2, padding=1),
             nn.SiLU(),
+            ResidualBlock2d(64),
             nn.Conv2d(64, 128, kernel_size=3, stride=2, padding=1),
             nn.SiLU(),
             nn.Flatten(),
@@ -50,6 +69,7 @@ class WatermarkDecoder(nn.Module):
         self.head = nn.Sequential(
             nn.Linear(128 * 4 * 4, 256),
             nn.SiLU(),
+            nn.Dropout(p=0.1),
             nn.Linear(256, msg_bits),
         )
 
